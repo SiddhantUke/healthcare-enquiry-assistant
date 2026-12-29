@@ -13,6 +13,7 @@ import beds
 import enquiries
 import llm
 import patients
+import reminders
 from retriever import Retriever
 
 load_dotenv()
@@ -24,6 +25,7 @@ retriever = Retriever()
 beds.init_db()
 patients.init_patients()
 enquiries.init_enquiries()
+reminders.init_reminders()
 
 
 class BedUpdate(BaseModel):
@@ -130,12 +132,18 @@ def handle_enquiry(request: EnquiryRequest):
         draft["draft"],
         draft["source"],
     )
+    reminder = reminders.add_reminder(
+        saved["id"], "review", classification.follow_up_due
+    )
+    email_result = reminders.send_staff_email(saved, reminder["id"])
     return {
         "draft_source": "groq",
         "source_used": "Groq LLM (openai/gpt-oss-20b)",
         "used_llm": True,
         "enquiry_id": saved["id"],
         "status": saved["status"],
+        "reminder_email_sent": email_result["sent"],
+        "reminder_email_reason": email_result.get("reason", ""),
         "name": request.name,
         "message": request.message,
         "channel": request.channel,
@@ -192,6 +200,11 @@ def create_patient(new_patient: PatientCreate):
 @app.get("/inbox")
 def list_inbox(status: str | None = None):
     return {"enquiries": enquiries.list_enquiries(status)}
+
+
+@app.get("/reminders")
+def list_all_reminders(status: str | None = None):
+    return {"reminders": reminders.list_reminders(status)}
 
 
 @app.post("/inbox/{enquiry_id}/approve")
