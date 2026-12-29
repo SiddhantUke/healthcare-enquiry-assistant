@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Healthcare Enquiry Assistant</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; margin: 0; background: #f4f6f8; color: #1a1a1a; }
+  header { background: #0f766e; color: #fff; padding: 20px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; }
+  header p { margin: 0; opacity: 0.9; }
+  main { max-width: 900px; margin: 0 auto; padding: 20px; display: grid; gap: 20px; }
+  section { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; }
+  h2 { margin: 0 0 12px; font-size: 18px; }
+  label { display: block; font-size: 14px; margin: 12px 0 4px; }
+  input, select, textarea { width: 100%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
+  textarea { min-height: 80px; resize: vertical; }
+  button { background: #0f766e; color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; margin-top: 12px; }
+  button.secondary { background: #fff; color: #0f766e; border: 1px solid #0f766e; }
+  button.danger { background: #b91c1c; }
+  button:disabled { opacity: 0.6; cursor: wait; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .pill { display: inline-block; background: #ecfdf5; color: #065f46; border-radius: 999px; padding: 4px 10px; font-size: 13px; margin-right: 6px; }
+  .pill.warn { background: #fef3c7; color: #92400e; }
+  .card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; margin-top: 12px; }
+  .muted { color: #64748b; font-size: 14px; }
+  .error { color: #b91c1c; }
+  pre { white-space: pre-wrap; word-break: break-word; background: #f8fafc; padding: 12px; border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e2e8f0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Healthcare Enquiry Assistant</h1>
+  <p>CityCare Hospital, Pune &middot; Ask a question, the LLM drafts a reply, a human approves it.</p>
+</header>
+<main>
+  <section>
+    <h2>Service status</h2>
+    <div id="health" class="muted">Loading…</div>
+  </section>
+
+  <section>
+    <h2>Ask an enquiry</h2>
+    <form id="enquiry-form">
+      <label for="name">Your name</label>
+      <input id="name" name="name" required value="Asha">
+      <label for="message">Message</label>
+      <textarea id="message" name="message" required>What is the price of a full body checkup?</textarea>
+      <label for="channel">Channel</label>
+      <select id="channel" name="channel">
+        <option value="website" selected>Website</option>
+        <option value="phone">Phone</option>
+        <option value="walk_in">Walk-in</option>
+        <option value="whatsapp">WhatsApp</option>
+      </select>
+      <label><input type="checkbox" id="consent" checked style="width:auto"> I consent to being contacted about this enquiry</label>
+      <button type="submit" id="send-btn">Send enquiry</button>
+    </form>
+    <div id="enquiry-result"></div>
+  </section>
+
+  <section>
+    <h2>Approval inbox</h2>
+    <div class="row">
+      <button type="button" class="secondary" id="refresh-inbox">Refresh inbox</button>
+      <label for="reviewer" style="margin:0">Reviewer</label>
+      <input id="reviewer" value="Siddhant" style="width:180px">
+    </div>
+    <div id="inbox" class="muted">Loading…</div>
+  </section>
+
+  <section>
+    <h2>Live beds</h2>
+    <div class="row">
+      <button type="button" class="secondary" id="refresh-beds">Refresh beds</button>
+      <span id="beds-summary" class="muted"></span>
+    </div>
+    <div id="beds" class="muted">Loading…</div>
+  </section>
+</main>
+<script>
+  async function loadHealth() {
+    try {
+      const res = await fetch("/health");
+      const data = await res.json();
+      document.getElementById("health").innerHTML =
+        '<span class="pill">' + data.status + '</span>' +
+        '<span class="pill">' + data.model + '</span>' +
+        '<span class="pill">Documents: ' + data.documents_loaded + '</span>' +
+        '<span class="pill">Passages: ' + data.passages_loaded + '</span>' +
+        '<span class="pill">Beds available: ' + data.beds_available + '</span>' +
+        '<span class="pill">Patients stored: ' + data.patients_stored + '</span>' +
+        '<span class="pill ' + (data.groq_key_present ? '' : 'warn') + '">Groq key: ' + (data.groq_key_present ? 'present' : 'missing') + '</span>';
+    } catch (err) {
+      document.getElementById("health").innerHTML = '<span class="error">Could not load service status.</span>';
+    }
+  }
+
+  async function loadInbox() {
+    const box = document.getElementById("inbox");
+    try {
+      const res = await fetch("/inbox");
+      const data = await res.json();
+      if (!data.enquiries.length) {
+        box.innerHTML = '<p class="muted">No enquiries yet. Send one above.</p>';
+        return;
+      }
+      box.innerHTML = "";
+      data.enquiries.forEach(function (item) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML =
+          "<strong>#" + item.id + " " + item.name + "</strong> " +
+          '<span class="pill">' + item.category + '</span>' +
+          '<span class="pill ' + (item.status === "pending" ? "warn" : "") + '">' + item.status + '</span>' +
+          "<p>" + item.message + "</p>" +
+          "<p><strong>Draft:</strong> " + item.draft_reply + "</p>" +
+          '<p class="muted">Source: ' + item.draft_source + ' &middot; Confidence: ' + item.confidence + ' &middot; Assigned to: ' + item.assigned_to + '</p>';
+        if (item.status === "pending") {
+          const approveBtn = document.createElement("button");
+          approveBtn.textContent = "Approve";
+          approveBtn.onclick = function () { review(item.id, "approve"); };
+          const rejectBtn = document.createElement("button");
+          rejectBtn.textContent = "Reject";
+          rejectBtn.className = "danger";
+          rejectBtn.style.marginLeft = "8px";
+          rejectBtn.onclick = function () { review(item.id, "reject"); };
+          card.appendChild(approveBtn);
+          card.appendChild(rejectBtn);
+        } else {
+          const meta = document.createElement("p");
+          meta.className = "muted";
+          meta.textContent = "Reviewed by " + (item.reviewer || "—") + (item.reviewed_at ? " on " + item.reviewed_at : "");
+          card.appendChild(meta);
+        }
+        box.appendChild(card);
+      });
+    } catch (err) {
+      box.innerHTML = '<span class="error">Could not load the inbox.</span>';
+    }
+  }
+
+  async function review(id, action) {
+    const reviewer = document.getElementById("reviewer").value.trim();
+    if (!reviewer) {
+      alert("Enter a reviewer name first.");
+      return;
+    }
+    await fetch("/inbox/" + id + "/" + action, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reviewer: reviewer })
+    });
+    loadInbox();
+  }
+
+  async function loadBeds() {
+    const box = document.getElementById("beds");
+    try {
+      const res = await fetch("/beds");
+      const data = await res.json();
+      const available = data.beds.filter(function (b) { return b.status === "available"; }).length;
+      document.getElementById("beds-summary").textContent = available + " of " + data.beds.length + " beds available";
+      let html = "<table><tr><th>Bed</th><th>Ward</th><th>Type</th><th>Status</th><th>Patient</th></tr>";
+      data.beds.forEach(function (b) {
+        html += "<tr><td>" + b.bed_number + "</td><td>" + b.ward + "</td><td>" + b.bed_type + "</td><td>" + b.status + "</td><td>" + (b.patient_name || "—") + "</td></tr>";
+      });
+      box.innerHTML = html + "</table>";
+    } catch (err) {
+      box.innerHTML = '<span class="error">Could not load beds.</span>';
+    }
+  }
+
+  document.getElementById("enquiry-form").addEventListener("submit", async function (event) {
+    event.preventDefault();
+    const btn = document.getElementById("send-btn");
+    const result = document.getElementById("enquiry-result");
+    btn.disabled = true;
+    btn.textContent = "Sending…";
+    result.innerHTML = "";
+    try {
+      const res = await fetch("/enquiry", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: document.getElementById("name").value,
+          message: document.getElementById("message").value,
+          channel: document.getElementById("channel").value,
+          consent: document.getElementById("consent").checked
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        result.innerHTML = '<p class="error">' + (data.detail || "The LLM could not reply. Check the Groq key and try again.") + '</p>';
+        return;
+      }
+      result.innerHTML =
+        '<div class="card">' +
+        '<span class="pill">' + data.draft_source + '</span>' +
+        '<span class="pill">' + data.classification.category + ' &middot; ' + data.classification.confidence + '</span>' +
+        '<span class="pill warn">' + data.status + ' &middot; needs human approval</span>' +
+        "<p><strong>Draft reply:</strong> " + data.draft_reply + "</p>" +
+        '<p class="muted">Enquiry #' + data.enquiry_id + ' &middot; Sources: ' + data.sources.join(", ") + '</p>' +
+        "</div>";
+      loadInbox();
+    } catch (err) {
+      result.innerHTML = '<p class="error">Could not reach the server. Is it running on port 8000?</p>';
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Send enquiry";
+    }
+  });
+
+  document.getElementById("refresh-inbox").addEventListener("click", loadInbox);
+  document.getElementById("refresh-beds").addEventListener("click", loadBeds);
+
+  loadHealth();
+  loadInbox();
+  loadBeds();
+</script>
+</body>
+</html>

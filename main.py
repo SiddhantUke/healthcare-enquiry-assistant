@@ -2,8 +2,11 @@
 
 import os
 
+from pathlib import Path
+
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 import beds
@@ -62,6 +65,9 @@ class EnquiryRequest(BaseModel):
 
 @app.get("/")
 def root():
+    index = Path(__file__).parent / "static" / "index.html"
+    if index.exists():
+        return FileResponse(index)
     return {
         "app": "Healthcare Enquiry Assistant",
         "status": "running",
