@@ -124,7 +124,10 @@ def send_staff_email(enquiry: dict, reminder_id: int | None = None, db_path: Pat
     """
     staff_email = os.environ.get("STAFF_EMAIL", "").strip()
     smtp_user = os.environ.get("SMTP_USER", "").strip()
-    smtp_password = os.environ.get("SMTP_PASSWORD", "")
+    # Gmail shows an app password as 4 groups with spaces,
+    # like "abcd efgh ijkl mnop". Gmail login needs it with
+    # no spaces, so remove them here. Never print this value.
+    smtp_password = os.environ.get("SMTP_PASSWORD", "").replace(" ", "").strip()
     if not staff_email or not smtp_user or not smtp_password:
         return {"sent": False, "reason": "email not configured: set STAFF_EMAIL, SMTP_USER and SMTP_PASSWORD in .env"}
     host = os.environ.get("SMTP_HOST", "smtp.gmail.com")

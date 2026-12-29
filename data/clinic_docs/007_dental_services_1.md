@@ -1,0 +1,17 @@
+# Dental Services 1
+
+## About Dental
+
+CityCare Hospital, Pune, offers Dental consultations, checkups, and follow-up care.
+
+## When to visit
+
+Visit Dental for concerns related to dental, or if a doctor refers you.
+
+## What to bring
+
+Bring previous reports, prescriptions, and a list of medicines you take.
+
+## Booking
+
+Book by phone, website, or walk-in. A doctor or the clinical team will review clinical concerns.
